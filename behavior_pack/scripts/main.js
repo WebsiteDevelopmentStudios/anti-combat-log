@@ -57,7 +57,15 @@ function clearCombat(playerId) {
 
 function tagInCombat(player) {
   if (!isPlayer(player)) return;
+  const wasInCombat = remainingTicks(player.id) > 0;
   combatExpiresAt.set(player.id, Date.now() + COMBAT_DURATION_MS);
+  if (!wasInCombat) {
+    try {
+      player.sendMessage("§cYou are in combat! Do not log out or teleport for 30 seconds after your last PvP hit.");
+    } catch {
+      // Ignore players that become invalid while tagging.
+    }
+  }
   saveCombatState();
 }
 
@@ -180,23 +188,12 @@ function enforceNoElytra(player) {
 }
 
 function updateCombatDisplay(player) {
-  const ticks = remainingTicks(player.id);
-  if (ticks <= 0) {
-    if (combatExpiresAt.has(player.id)) {
-      clearCombat(player.id);
-    }
+  const expiry = combatExpiresAt.get(player.id);
+  if (expiry === undefined || expiry > Date.now()) return;
 
-    // Keep the action bar completely empty outside combat.
-    try {
-      player.onScreenDisplay.setActionBar(" ");
-    } catch {
-      // Ignore invalid players.
-    }
-    return;
-  }
-
+  clearCombat(player.id);
   try {
-    player.onScreenDisplay.setActionBar(`§cIn Combat: ${(ticks / 20).toFixed(1)}s`);
+    player.sendMessage("§aYou are no longer in combat. You are safe to log out.");
   } catch {
     // Ignore invalid players.
   }
