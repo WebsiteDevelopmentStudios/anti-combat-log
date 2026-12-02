@@ -137,12 +137,16 @@ function enforceAntiTeleport(player, safePosition) {
     const movedTooFar = distanceSquared(current, safePosition.location) > TELEPORT_DISTANCE_SQUARED;
     if (!dimensionChanged && !movedTooFar) return false;
 
-    player.teleport(safePosition.location, {
-      dimension: safePosition.dimension,
-      checkForBlocks: false,
-    });
-    player.clearVelocity();
-    player.sendMessage("§cYou cannot teleport while in combat!");
+    try {
+      player.teleport(safePosition.location, {
+        dimension: safePosition.dimension,
+        checkForBlocks: false,
+      });
+      player.clearVelocity();
+      player.sendMessage("§cYou cannot teleport while in combat!");
+    } catch {
+      // Keep the old safe position even if the teleport-back operation fails.
+    }
     return true;
   } catch {
     // Ignore entities that became invalid while processing this tick.
