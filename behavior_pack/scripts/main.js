@@ -1,13 +1,12 @@
 import { EquipmentSlot, system, world } from "@minecraft/server";
 
-const COMBAT_TICKS = 30 * 20;
+const COMBAT_DURATION_MS = 30_000;
 const TELEPORT_DISTANCE_SQUARED = 6 * 6;
 const COMBAT_LOG_PROPERTY = "acl:combat_loggers";
+const COMBAT_STATE_PROPERTY = "acl:combat_state";
 
-// Expiration tick per player ID. A PvP hit refreshes both participants to 600 ticks.
+// Persist absolute expiry times so active tags survive server restarts.
 const combatExpiresAt = new Map();
-
-// Last valid position is deliberately not advanced to a blocked teleport destination.
 const lastSafePosition = new Map();
 
 function isPlayer(entity) {
@@ -18,21 +17,54 @@ function isPlayer(entity) {
   }
 }
 
+function loadCombatState() {
+  try {
+    const raw = world.getDynamicProperty(COMBAT_STATE_PROPERTY);
+    if (typeof raw !== "string" || raw.length === 0) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+
+    const now = Date.now();
+    for (const [playerId, expiry] of Object.entries(parsed)) {
+      if (typeof expiry === "number" && expiry > now) {
+        combatExpiresAt.set(playerId, expiry);
+      }
+    }
+  } catch {
+    // A missing or malformed property means no persisted combat tags.
+  }
+}
+
+function saveCombatState() {
+  const now = Date.now();
+  const state = {};
+  for (const [playerId, expiry] of combatExpiresAt) {
+    if (expiry > now) state[playerId] = expiry;
+  }
+  world.setDynamicProperty(COMBAT_STATE_PROPERTY, JSON.stringify(state));
+}
+
 function remainingTicks(playerId) {
   const expiresAt = combatExpiresAt.get(playerId);
   if (expiresAt === undefined) return 0;
-  return Math.max(0, expiresAt - system.currentTick);
+  return Math.max(0, Math.ceil((expiresAt - Date.now()) / 50));
+}
+
+function clearCombat(playerId) {
+  combatExpiresAt.delete(playerId);
+  saveCombatState();
 }
 
 function tagInCombat(player) {
   if (!isPlayer(player)) return;
-  combatExpiresAt.set(player.id, system.currentTick + COMBAT_TICKS);
+  combatExpiresAt.set(player.id, Date.now() + COMBAT_DURATION_MS);
+  saveCombatState();
 }
 
 function readCombatLoggers() {
-  const raw = world.getDynamicProperty(COMBAT_LOG_PROPERTY);
-  if (typeof raw !== "string" || raw.length === 0) return [];
   try {
+    const raw = world.getDynamicProperty(COMBAT_LOG_PROPERTY);
+    if (typeof raw !== "string" || raw.length === 0) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
   } catch {
@@ -59,13 +91,13 @@ function clearCombatLogger(playerId) {
 function getPvPAttacker(damagingEntity) {
   if (isPlayer(damagingEntity)) return damagingEntity;
 
-  // Resolve projectile owners too, so player-fired arrows/tridents count as PvP.
+  // Projectile damage is PvP when the projectile owner is a player.
   try {
     const projectile = damagingEntity?.getComponent("minecraft:projectile");
     const owner = projectile?.owner;
     if (isPlayer(owner)) return owner;
   } catch {
-    // Some damage sources are not entities with projectile components.
+    // Not every damage source is a projectile.
   }
   return undefined;
 }
@@ -75,10 +107,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
   if (!isPlayer(victim)) return;
 
   const attacker = getPvPAttacker(event.damageSource?.damagingEntity);
-  if (!attacker) {
-    // Environmental and mob damage never refreshes a combat timer.
-    return;
-  }
+  if (!attacker) return;
 
   tagInCombat(attacker);
   tagInCombat(victim);
@@ -102,29 +131,23 @@ function distanceSquared(a, b) {
 function enforceAntiTeleport(player, safePosition) {
   if (!safePosition || remainingTicks(player.id) <= 0) return false;
 
-  let teleported = false;
   try {
     const current = player.location;
     const dimensionChanged = player.dimension.id !== safePosition.dimension.id;
     const movedTooFar = distanceSquared(current, safePosition.location) > TELEPORT_DISTANCE_SQUARED;
-    teleported = dimensionChanged || movedTooFar;
-  } catch {
-    return false;
-  }
+    if (!dimensionChanged && !movedTooFar) return false;
 
-  if (!teleported) return false;
-
-  try {
     player.teleport(safePosition.location, {
       dimension: safePosition.dimension,
       checkForBlocks: false,
     });
     player.clearVelocity();
     player.sendMessage("§cYou cannot teleport while in combat!");
+    return true;
   } catch {
-    // Ignore entities that became invalid while the tick was being processed.
+    // Ignore entities that became invalid while processing this tick.
+    return false;
   }
-  return true;
 }
 
 function enforceNoElytra(player) {
@@ -135,7 +158,6 @@ function enforceNoElytra(player) {
     const chestItem = equippable?.getEquipment(EquipmentSlot.Chest);
     if (!chestItem || chestItem.typeId !== "minecraft:elytra") return;
 
-    // Clone before unequipping so all item data is preserved.
     const elytra = chestItem.clone();
     equippable.setEquipment(EquipmentSlot.Chest, undefined);
 
@@ -149,7 +171,7 @@ function enforceNoElytra(player) {
 
     player.sendMessage("§cElytra cannot be worn in combat!");
   } catch {
-    // Inventory/equipment can become unavailable during death or disconnect.
+    // Inventory/equipment may be unavailable during death or disconnect.
   }
 }
 
@@ -157,11 +179,11 @@ function updateCombatDisplay(player) {
   const ticks = remainingTicks(player.id);
   if (ticks <= 0) {
     if (combatExpiresAt.has(player.id)) {
-      combatExpiresAt.delete(player.id);
+      clearCombat(player.id);
       try {
         player.sendMessage("§aYou are no longer in combat.");
       } catch {
-        // Player may have disconnected between the tick and this notification.
+        // Player may have disconnected.
       }
     }
     try {
@@ -172,15 +194,13 @@ function updateCombatDisplay(player) {
     return;
   }
 
-  const seconds = (ticks / 20).toFixed(1);
   try {
-    player.onScreenDisplay.setActionBar(`§cIn Combat: ${seconds}s`);
+    player.onScreenDisplay.setActionBar(`§cIn Combat: ${(ticks / 20).toFixed(1)}s`);
   } catch {
     // Ignore invalid players.
   }
 }
 
-// Run every tick so the timer, teleport guard, and equipment restriction stay live.
 system.runInterval(() => {
   for (const player of world.getAllPlayers()) {
     try {
@@ -188,16 +208,14 @@ system.runInterval(() => {
 
       const safePosition = lastSafePosition.get(player.id);
       const wasBlocked = enforceAntiTeleport(player, safePosition);
-      if (!safePosition) {
-        rememberSafePosition(player);
-      } else if (!wasBlocked) {
-        // Update after normal movement. A blocked destination is never recorded.
+      if (!safePosition || !wasBlocked) {
+        // Never replace the safe position with a blocked teleport destination.
         rememberSafePosition(player);
       }
 
       enforceNoElytra(player);
     } catch {
-      // One invalid player must not stop processing the remaining players.
+      // One invalid player must not interrupt processing for others.
     }
   }
 }, 1);
@@ -206,44 +224,47 @@ world.afterEvents.playerSpawn.subscribe((event) => {
   const player = event.player;
   if (!isPlayer(player)) return;
 
-  // A normal death/respawn must not carry a combat tag or stale pre-death position.
   if (!event.initialSpawn) {
-    combatExpiresAt.delete(player.id);
+    // A death/respawn clears combat, preventing anti-TP on respawn.
+    clearCombat(player.id);
     rememberSafePosition(player);
     return;
   }
 
-  const loggers = readCombatLoggers();
-  if (loggers.includes(player.id)) {
+  if (readCombatLoggers().includes(player.id)) {
     clearCombatLogger(player.id);
-    combatExpiresAt.delete(player.id);
+    clearCombat(player.id);
     try {
       player.sendMessage("§cYou died because you logged out in combat!");
       player.kill();
     } catch {
-      // The flag is cleared even if the player entity becomes invalid.
+      // The combat-log marker is cleared even if the player becomes invalid.
     }
     return;
   }
 
-  combatExpiresAt.delete(player.id);
+  // Restore a still-active timer after a clean reconnect or server restart.
+  if (remainingTicks(player.id) <= 0 && combatExpiresAt.has(player.id)) {
+    clearCombat(player.id);
+  }
   rememberSafePosition(player);
 });
 
 world.afterEvents.entityDie.subscribe((event) => {
   const deadEntity = event.deadEntity;
   if (!isPlayer(deadEntity)) return;
-  combatExpiresAt.delete(deadEntity.id);
+  clearCombat(deadEntity.id);
   lastSafePosition.delete(deadEntity.id);
 });
 
-// The after-event exposes playerId/playerName and runs after the player has left.
 world.afterEvents.playerLeave.subscribe((event) => {
   const playerId = event.playerId;
   if (remainingTicks(playerId) > 0) {
     markCombatLogger(playerId);
     world.sendMessage(`§c${event.playerName} logged out during combat!`);
   }
-  combatExpiresAt.delete(playerId);
+  clearCombat(playerId);
   lastSafePosition.delete(playerId);
 });
+
+loadCombatState();
