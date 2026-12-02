@@ -188,7 +188,7 @@ function updateCombatDisplay(player) {
 
     // Keep the action bar completely empty outside combat.
     try {
-      player.onScreenDisplay.setActionBar("");
+      player.onScreenDisplay.setActionBar(" ");
     } catch {
       // Ignore invalid players.
     }
