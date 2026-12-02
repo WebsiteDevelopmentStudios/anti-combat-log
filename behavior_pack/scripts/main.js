@@ -184,14 +184,11 @@ function updateCombatDisplay(player) {
   if (ticks <= 0) {
     if (combatExpiresAt.has(player.id)) {
       clearCombat(player.id);
-      try {
-        player.sendMessage("§aYou are no longer in combat.");
-      } catch {
-        // Player may have disconnected.
-      }
     }
+
+    // Keep the action bar completely empty outside combat.
     try {
-      player.onScreenDisplay.setActionBar("§aIn Combat: False");
+      player.onScreenDisplay.setActionBar("");
     } catch {
       // Ignore invalid players.
     }
