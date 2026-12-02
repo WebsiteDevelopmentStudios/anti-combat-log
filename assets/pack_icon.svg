@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><linearGradient id="blade" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#087e9b"/><stop offset=".48" stop-color="#20e4dc"/><stop offset="1" stop-color="#d7ffff"/></linearGradient><radialGradient id="glow"><stop stop-color="#00f5e8" stop-opacity=".5"/><stop offset="1" stop-color="#00f5e8" stop-opacity="0"/></radialGradient></defs>
+<rect width="256" height="256" rx="28" fill="#080f17"/>
+<circle cx="132" cy="124" r="120" fill="url(#glow)"/>
+<g shape-rendering="crispEdges" stroke="#031b27" stroke-width="5" stroke-linejoin="miter">
+<path d="M48 197 69 176 88 157 108 137 128 117 148 97 168 77 188 57 208 37 225 20 236 31 219 48 199 68 179 88 159 108 139 128 119 148 99 168 79 188 59 208Z" fill="url(#blade)"/>
+<path d="m43 191 19-19 20 20-19 19Z" fill="#075a78"/><path d="m61 173 18-18 20 20-18 18Z" fill="#0a88a7"/>
+<path d="m91 145 18-18 29 29-18 18Z" fill="#063b5b"/>
+<path d="m78 155 24-24 24 24-24 24Z" fill="#064e72"/>
+<path d="m53 190 22 22-18 18-22-22Z" fill="#74431f"/>
+<path d="m36 207 18 18-17 17-18-18Z" fill="#9a5d2c"/>
+<path d="m18 224 19 19-10 10-19-19Z" fill="#07516d"/>
+<path d="m77 154 23-23 11 11-23 23Z" fill="#0d7899"/>
+<path d="m96 173 18-18 16 16-18 18Z" fill="#06334c"/>
+</g>
+<path d="m205 26 14-14 24 24-14 14Z" fill="#b6ffff" opacity=".9"/>
+</svg>
