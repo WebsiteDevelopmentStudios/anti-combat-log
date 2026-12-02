@@ -1,0 +1,48 @@
+name: Build and publish add-on release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build Behavior Pack and MCAddon
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check cairosvg
+          mkdir -p build/AntiCombatLog_BP/scripts
+          cp behavior_pack/manifest.json build/AntiCombatLog_BP/manifest.json
+          cp behavior_pack/scripts/main.js build/AntiCombatLog_BP/scripts/main.js
+          python - <<'PY'
+          import cairosvg
+          cairosvg.svg2png(
+              url="assets/pack_icon.svg",
+              write_to="build/AntiCombatLog_BP/pack_icon.png",
+              output_width=256,
+              output_height=256,
+          )
+          PY
+          cd build
+          zip -qr ../anti-combat-log.mcaddon AntiCombatLog_BP
+          cd ..
+          zip -q anti-combat-log-release.zip anti-combat-log.mcaddon
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Anti Combat Log v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            anti-combat-log-release.zip
+            anti-combat-log.mcaddon
