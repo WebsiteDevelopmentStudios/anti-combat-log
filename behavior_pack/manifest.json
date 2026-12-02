@@ -2,38 +2,22 @@
   "format_version": 2,
   "header": {
     "name": "Anti Combat Log",
-    "description": "PvP combat tagging, anti-teleport, anti-elytra, and combat logging penalties.",
+    "description": "PvP combat tagging with chat-only notifications, anti-teleport, anti-elytra, and combat logging penalties.",
     "uuid": "c1a87d42-3e8d-4c0a-9e91-6a9e0b7d4f31",
-    "version": [
-      1,
-      0,
-      0
-    ],
-    "min_engine_version": [
-      1,
-      26,
-      0
-    ]
+    "version": [1, 0, 1],
+    "min_engine_version": [1, 26, 0]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "54e21f0d-39a4-4e8c-9e23-6c7f4f2d7a10",
-      "version": [
-        1,
-        0,
-        0
-      ]
+      "version": [1, 0, 1]
     },
     {
       "type": "script",
       "language": "javascript",
       "uuid": "a8d51c6b-8e9f-4a31-9d4c-2f6b7e0a1c53",
-      "version": [
-        1,
-        0,
-        0
-      ],
+      "version": [1, 0, 1],
       "entry": "scripts/main.js"
     }
   ],
